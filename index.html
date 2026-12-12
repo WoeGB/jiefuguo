@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#d6efff" />
+<meta name="description" content="接福果：给中老年人的转头接水果小游戏，用手机前置摄像头识别头部左右转动，活动头颈。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='22' fill='%23ef4b3d'/%3E%3Cellipse cx='44' cy='13' rx='10' ry='5' fill='%2369bd45' transform='rotate(-25 44 13)'/%3E%3C/svg%3E" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="接福果" />
+<title>接福果 · 转头小游戏</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    overflow: hidden;
+    background: #d6efff;
+    color: #3a2a1a;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  #game { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; }
+  .cam-src { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; z-index: 0; }
+
+  .screen {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    padding: calc(14px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+  .hidden { display: none !important; }
+
+  .card {
+    width: min(460px, 100%);
+    margin: auto;
+    background: #fffdf7;
+    border: 2px solid #ffe2c2;
+    border-radius: 30px;
+    padding: 24px 22px 22px;
+    box-shadow: 0 18px 50px rgba(120, 80, 20, .20);
+    animation: rise .45s cubic-bezier(.2, .9, .3, 1.2);
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(18px) scale(.98); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .logo { text-align: center; font-size: 30px; letter-spacing: 8px; margin-bottom: 4px; }
+  .title {
+    margin: 0; text-align: center;
+    font-size: clamp(38px, 11vw, 54px); font-weight: 800; letter-spacing: 8px;
+    color: #3b2a16; text-shadow: 0 2px 0 #ffd9a8;
+  }
+  .subtitle { margin: 6px 0 16px; text-align: center; font-size: 18px; letter-spacing: 2px; color: #7c5d38; }
+
+  .steps { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .steps li { display: flex; align-items: center; gap: 12px; font-size: 18px; line-height: 1.35; color: #4a3826; }
+  .step-ico {
+    flex: 0 0 44px; height: 44px; border-radius: 50%;
+    background: #fff1db; border: 1px solid #ffdfb0;
+    display: flex; align-items: center; justify-content: center; font-size: 22px;
+  }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; min-height: 66px;
+    border: 0; border-radius: 999px;
+    font-family: inherit; font-size: 23px; font-weight: 700; letter-spacing: .5px;
+    cursor: pointer;
+    transition: transform .08s ease, box-shadow .08s ease;
+  }
+  .btn + .btn { margin-top: 12px; }
+  .btn.primary {
+    color: #fff;
+    background: linear-gradient(180deg, #ffb04d, #ff8a1e);
+    box-shadow: 0 7px 0 #d96a05, 0 14px 26px rgba(217, 106, 5, .25);
+  }
+  .btn.primary:active { transform: translateY(4px); box-shadow: 0 3px 0 #d96a05; }
+  .btn.ghost {
+    color: #b75a0c; background: #fff8ec; border: 2px solid #ffd39b;
+    font-size: 21px; min-height: 60px;
+  }
+  .btn.ghost:active { background: #ffefd9; }
+  .btn.tiny { min-height: 48px; font-size: 17px; width: auto; padding: 0 26px; margin: 18px auto 0; }
+
+  .privacy { margin: 14px 0 0; text-align: center; font-size: 14px; line-height: 1.55; color: #97846f; }
+  .safety { margin: 7px 0 0; text-align: center; font-size: 13px; line-height: 1.5; color: #a48f78; }
+  .best { margin: 8px 0 0; text-align: center; font-size: 14px; font-weight: 700; color: #b07a3d; }
+
+  /* ---------- 摄像头校准 ---------- */
+  #calibrate { background: linear-gradient(180deg, #d9f2ff, #eef9ff 55%, #fff7e8); }
+  .calib { width: min(460px, 100%); text-align: center; margin: auto; }
+  .calib-title { margin: 0; font-size: 27px; font-weight: 800; color: #2f4437; }
+  .calib-sub { margin: 6px 0 0; font-size: 16px; color: #6a7c6e; }
+  .cam-wrap {
+    position: relative; width: min(230px, 56vw, 38vh); aspect-ratio: 1 / 1;
+    margin: 18px auto 0; border-radius: 50%; overflow: hidden;
+    background: #bfe0c9; border: 6px solid #fff;
+    box-shadow: 0 14px 36px rgba(50, 90, 60, .28);
+  }
+  #camView { display: block; width: 100%; height: 100%; }
+  .cam-wrap::after {
+    content: ""; position: absolute; inset: 12%;
+    border: 2px dashed rgba(255, 255, 255, .7); border-radius: 50%;
+    pointer-events: none;
+  }
+  .calib-count { margin-top: 10px; height: 64px; font-size: 56px; font-weight: 800; color: #e8740c; line-height: 64px; }
+  .calib-status { margin: 2px 0 0; font-size: 17px; color: #5c6f60; min-height: 24px; }
+
+  /* ---------- 结果 ---------- */
+  #result { background: rgba(255, 246, 232, .42); }
+  .result-card { text-align: center; }
+  .stars { font-size: 44px; letter-spacing: 6px; color: #ffc93c; line-height: 1.15; text-shadow: 0 2px 0 #e8a400; }
+  .stars .off { color: #e9dfcd; text-shadow: none; }
+  .result-title { margin: 6px 0 8px; font-size: 34px; font-weight: 800; color: #3b2a16; }
+  .result-line { margin: 0; font-size: 21px; color: #5c4a36; }
+  .result-line b { font-size: 34px; color: #e86a0c; }
+  .rest-tip {
+    margin: 16px 0 20px; padding: 11px 14px; border-radius: 14px;
+    background: #fff4e2; color: #8a7358; font-size: 16.5px; line-height: 1.5;
+  }
+
+  /* ---------- 出错 ---------- */
+  #error { background: rgba(255, 246, 232, .5); }
+  .err-title { margin: 0 0 10px; font-size: 26px; font-weight: 800; text-align: center; color: #3b2a16; }
+  .err-text { margin: 0 0 20px; font-size: 17px; line-height: 1.65; color: #6b5844; text-align: center; }
+
+  /* ---------- 游戏 HUD ---------- */
+  #hud { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+  .hud-pill {
+    position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    background: rgba(255, 252, 244, .93); border: 2px solid #ffddb4; border-radius: 999px;
+    padding: 8px 22px; font-size: 22px; font-weight: 800; color: #7a4413; white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(150, 100, 30, .15);
+  }
+  .hud-pill b { font-size: 31px; color: #e86a0c; }
+  .hud-pill .total { font-size: 18px; font-weight: 700; color: #9a7a55; }
+  .hud-pill.pop { animation: pop .3s ease; }
+  @keyframes pop {
+    0% { transform: translateX(-50%) scale(1); }
+    45% { transform: translateX(-50%) scale(1.12); }
+    100% { transform: translateX(-50%) scale(1); }
+  }
+
+  .corner-btn {
+    position: absolute; top: calc(12px + env(safe-area-inset-top));
+    width: 52px; height: 52px; border-radius: 50%;
+    border: 2px solid #ffddb4; background: rgba(255, 252, 244, .93);
+    color: #7a4413; font-family: inherit; font-size: 21px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: auto; cursor: pointer; padding: 0;
+  }
+  #btnLeave { left: 14px; font-size: 15px; letter-spacing: 1px; }
+  #btnMute { right: 14px; }
+
+  .hint-bubble {
+    position: absolute; top: calc(80px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    background: rgba(255, 255, 255, .86); border-radius: 16px; padding: 7px 16px;
+    font-size: 16.5px; color: #7a5a33; white-space: nowrap;
+    transition: opacity .7s ease; opacity: .96;
+  }
+  .hint-bubble.gone { opacity: 0; }
+
+  .face-hint {
+    position: absolute; left: 50%; bottom: calc(21% + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: rgba(255, 248, 235, .97); border: 2px solid #ffd39b; border-radius: 20px;
+    padding: 11px 20px; text-align: center; width: max-content; max-width: 90vw;
+    box-shadow: 0 10px 30px rgba(150, 100, 30, .2);
+  }
+  .face-hint b { display: block; font-size: 18px; color: #8a4b10; }
+  .face-hint span { font-size: 14.5px; color: #8a7358; }
+
+  .rotate-tip { display: none; }
+
+  /* 减少动效：尊重系统设置，也用于截图预览 */
+  .nofx *, .nofx *::before, .nofx *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  @media (max-height: 620px) {
+    .card { padding: 16px 18px; }
+    .steps { gap: 8px; margin-bottom: 12px; }
+    .steps li { font-size: 16px; }
+    .btn { min-height: 56px; font-size: 20px; }
+    .title { font-size: 36px; }
+  }
+
+  @media (max-width: 360px) {
+    .hud-pill { font-size: 19px; padding: 7px 16px; }
+    .hud-pill b { font-size: 26px; }
+    .corner-btn { width: 46px; height: 46px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<video id="cam" class="cam-src" playsinline muted autoplay></video>
+
+<!-- ============ 首页 ============ -->
+<section id="welcome" class="screen">
+  <div class="card">
+    <div class="logo">🍎 🍊 🍑</div>
+    <h1 class="title">接福果</h1>
+    <p class="subtitle">慢慢转头 · 接住水果 · 活动头颈</p>
+    <ul class="steps">
+      <li><span class="step-ico">📱</span><span>把手机放在正前方，坐稳</span></li>
+      <li><span class="step-ico">📷</span><span>点开始，允许使用摄像头</span></li>
+      <li><span class="step-ico">🙂</span><span>慢慢左右转头，接住水果</span></li>
+    </ul>
+    <button id="btnStart" class="btn primary" type="button">📷 &nbsp;开始游戏</button>
+    <button id="btnTouch" class="btn ghost" type="button">👆 &nbsp;用手指玩（不开摄像头）</button>
+    <p class="privacy">🛡️ 画面只在手机里处理，不会上传或保存</p>
+    <p class="safety">动作慢一点，感觉不舒服就停下来休息</p>
+    <p class="best" id="bestLine"></p>
+  </div>
+</section>
+
+<!-- ============ 校准 ============ -->
+<section id="calibrate" class="screen hidden">
+  <div class="calib">
+    <h2 class="calib-title">请坐正，平视屏幕</h2>
+    <p class="calib-sub">让整张脸出现在圆圈里</p>
+    <div class="cam-wrap"><canvas id="camView"></canvas></div>
+    <div class="calib-count" id="calibCount"></div>
+    <p class="calib-status" id="calibStatus">正在打开摄像头…</p>
+    <button id="btnCalibTouch" class="btn ghost tiny" type="button">改用手玩</button>
+  </div>
+</section>
+
+<!-- ============ 结果 ============ -->
+<section id="result" class="screen hidden">
+  <div class="card result-card">
+    <div class="stars" id="resStars"></div>
+    <h2 class="result-title" id="resTitle">太棒了！</h2>
+    <p class="result-line">接住 <b id="resCount">0</b> 个水果</p>
+    <p class="rest-tip">休息一下，慢慢把头转回正前方</p>
+    <button id="btnAgain" class="btn primary" type="button">再玩一次</button>
+    <button id="btnHome" class="btn ghost" type="button">回到首页</button>
+  </div>
+</section>
+
+<!-- ============ 出错 ============ -->
+<section id="error" class="screen hidden">
+  <div class="card">
+    <h2 class="err-title" id="errTitle">摄像头没有打开</h2>
+    <p class="err-text" id="errText"></p>
+    <button id="btnRetry" class="btn primary" type="button">再试一次</button>
+    <button id="btnErrTouch" class="btn ghost" type="button">先用手玩</button>
+  </div>
+</section>
+
+<!-- ============ 游戏中 HUD ============ -->
+<div id="hud" class="hidden">
+  <button id="btnLeave" class="corner-btn" type="button" aria-label="退出游戏">退出</button>
+  <div class="hud-pill" id="hudPill">接住 <b id="hudCount" aria-live="polite">0</b><span class="total"> / <span id="hudTotal">12</span></span></div>
+  <button id="btnMute" class="corner-btn" type="button" aria-label="关闭声音">🔊</button>
+  <div class="hint-bubble" id="hintBubble">慢慢转头，让篮子对准水果</div>
+  <div class="face-hint hidden" id="faceHint"><b>看不到您的脸了</b><span>请坐正，让脸回到画面里</span></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     基础工具
+     ============================================================ */
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const TAU = Math.PI * 2;
+  const FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const params = new URLSearchParams(location.search);
+  const demoMode = params.get('demo');
+  // ?cdn=1 时从 unpkg 加载人脸库和模型（适合走慢速隧道演示时使用），失败自动回退本地文件
+  const USE_CDN = params.get('cdn') === '1';
+  const CDN_BASE = 'https://unpkg.com/@vladmandic/face-api@1.7.15/';
+  const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  const KIND_COLOR = { apple: '#f0503f', orange: '#f08a1d', peach: '#ff9c86' };
+
+  /* ============================================================
+     声音（全部用 WebAudio 合成，无外部文件）
+     ============================================================ */
+  const Sound = {
+    ac: null,
+    muted: !!store.get('muted', false),
+    ensure() {
+      if (!this.ac) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ac = new AC();
+      }
+      if (this.ac.state === 'suspended') this.ac.resume();
+    },
+    tone(freq, dur, opts) {
+      if (this.muted) return;
+      this.ensure();
+      if (!this.ac) return;
+      opts = opts || {};
+      const t0 = this.ac.currentTime + (opts.delay || 0);
+      const o = this.ac.createOscillator();
+      const g = this.ac.createGain();
+      o.type = opts.type || 'sine';
+      o.frequency.setValueAtTime(freq, t0);
+      if (opts.slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * opts.slide), t0 + dur);
+      const vol = opts.vol == null ? 0.14 : opts.vol;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(this.ac.destination);
+      o.start(t0);
+      o.stop(t0 + dur + 0.05);
+    },
+    click() { this.tone(620, 0.07, { vol: 0.05 }); },
+    catchIt() { this.tone(784, 0.11, { vol: 0.12 }); this.tone(1047, 0.16, { vol: 0.11, delay: 0.075 }); },
+    miss() { this.tone(196, 0.18, { vol: 0.06, slide: 0.7 }); },
+    win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.24, { vol: 0.1, delay: i * 0.13 })); },
+    toggle() {
+      this.muted = !this.muted;
+      store.set('muted', this.muted);
+      syncMute();
+      if (!this.muted) this.click();
+    }
+  };
+
+  function syncMute() {
+    const b = $('#btnMute');
+    if (!b) return;
+    b.textContent = Sound.muted ? '🔇' : '🔊';
+    b.setAttribute('aria-label', Sound.muted ? '打开声音' : '关闭声音');
+  }
+
+  /* ============================================================
+     画布与尺寸
+     ============================================================ */
+  const canvas = $('#game');
+  const ctx = canvas.getContext('2d');
+  const view = { w: 0, h: 0, groundY: 0, dpr: 1 };
+
+  function resize() {
+    const w = Math.max(300, window.innerWidth);
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const h = Math.max(420, vh);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    view.w = w; view.h = h; view.dpr = dpr;
+    view.groundY = Math.round(h * 0.83);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const b = Game.basket;
+    if (!b.w) { Game.resetBasket(); }
+    else {
+      b.w = clamp(w * 0.34, 120, 190);
+      b.h = b.w * 0.58;
+      b.x = clamp(b.x, b.w / 2 + 8, w - b.w / 2 - 8);
+    }
+  }
+
+  /* ============================================================
+     应用状态
+     ============================================================ */
+  const app = {
+    state: 'welcome',   // welcome | calibrate | playing | result | error
+    mode: 'head',       // head | touch | demo
+    t: 0,
+    steer: 0,
+    steerTarget: 0,
+    paused: false,      // 找不到人脸时暂停
+    hidden: false,      // 切到后台时暂停
+    lastMode: 'head'
+  };
+
+  /* ============================================================
+     小工具
+     ============================================================ */
+  function setFont(size, weight) {
+    ctx.font = (weight || 700) + ' ' + size + 'px ' + FONT;
+  }
+  function rr(x, y, w, h, r) {
+    r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function softDead(v, d) {
+    const a = Math.abs(v);
+    if (a <= d) return 0;
+    return Math.sign(v) * ((a - d) / (1 - d));
+  }
+
+  /* ============================================================
+     背景绘制
+     ============================================================ */
+  function cloud(cx, cy, s, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.48, 0, TAU);
+    ctx.arc(cx + s * 0.52, cy - s * 0.1, s * 0.34, 0, TAU);
+    ctx.arc(cx - s * 0.52, cy + s * 0.06, s * 0.3, 0, TAU);
+    ctx.arc(cx + s * 0.92, cy + s * 0.12, s * 0.26, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const FLOWERS = [
+    [0.10, 0.955, '#ffb3c2'], [0.22, 0.985, '#ffe08a'], [0.37, 0.962, '#ffffff'],
+    [0.62, 0.986, '#ffc2d1'], [0.78, 0.955, '#ffe08a'], [0.90, 0.982, '#ffffff']
+  ];
+
+  function drawBackground(t, steer) {
+    const w = view.w, h = view.h, gy = view.groundY;
+    const par = steer * 9;
+
+    let g = ctx.createLinearGradient(0, 0, 0, gy);
+    g.addColorStop(0, '#c7e9ff');
+    g.addColorStop(0.55, '#e6f6ff');
+    g.addColorStop(1, '#fff4de');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, gy + 2);
+
+    // 太阳
+    const sx = w * 0.82, sy = h * 0.13, sr = Math.min(w, h) * 0.085;
+    const sunG = ctx.createRadialGradient(sx, sy, sr * 0.5, sx, sy, sr * 3.4);
+    sunG.addColorStop(0, 'rgba(255, 238, 168, .85)');
+    sunG.addColorStop(1, 'rgba(255, 238, 168, 0)');
+    ctx.fillStyle = sunG;
+    ctx.beginPath(); ctx.arc(sx, sy, sr * 3.4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe08a';
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
+
+    // 云
+    cloud(w * 0.18 + Math.sin(t * 0.05) * 10 - par, h * 0.16, w * 0.22, 0.9);
+    cloud(w * 0.62 + Math.sin(t * 0.04 + 2) * 14 - par * 0.6, h * 0.09, w * 0.17, 0.7);
+    cloud(w * 0.92 + Math.sin(t * 0.06 + 4) * 8 - par * 0.3, h * 0.235, w * 0.14, 0.55);
+
+    // 远山
+    ctx.fillStyle = '#d6eec0';
+    ctx.beginPath();
+    ctx.moveTo(-30, gy + 2);
+    ctx.quadraticCurveTo(w * 0.18, gy - h * 0.115, w * 0.44, gy + 2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#cbe8b2';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.52, gy + 2);
+    ctx.quadraticCurveTo(w * 0.78, gy - h * 0.1, w * 1.05, gy + 2);
+    ctx.closePath(); ctx.fill();
+
+    // 草地
+    g = ctx.createLinearGradient(0, gy, 0, h);
+    g.addColorStop(0, '#a8db85');
+    g.addColorStop(1, '#7cbe5b');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, gy);
+    for (let x = 0; x <= w; x += 16) ctx.lineTo(x, gy + Math.sin((x / w) * TAU) * 2.5);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // 草簇
+    ctx.strokeStyle = 'rgba(74, 128, 48, .38)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      const fx = [0.07, 0.28, 0.46, 0.68, 0.82][i] * w;
+      const fy = gy + 22 + (i % 2) * 12;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy + 8);
+      ctx.quadraticCurveTo(fx - 4, fy, fx - 7, fy - 3);
+      ctx.moveTo(fx + 2, fy + 8);
+      ctx.quadraticCurveTo(fx + 7, fy + 1, fx + 10, fy - 2);
+      ctx.stroke();
+    }
+
+    // 小花
+    ctx.save();
+    for (const f of FLOWERS) {
+      const fx = f[0] * w, fy = f[1] * h, fr = Math.min(w, h) * 0.008;
+      ctx.fillStyle = f[2];
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * TAU;
+        ctx.beginPath(); ctx.arc(fx + Math.cos(a) * fr * 1.3, fy + Math.sin(a) * fr * 1.3, fr, 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = '#ffcf4d';
+      ctx.beginPath(); ctx.arc(fx, fy, fr * 0.85, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* ============================================================
+     篮子 / 水果 / 粒子
+     ============================================================ */
+  function drawBasket(b, t, playing) {
+    const x = b.x;
+    const base = view.groundY + (playing ? 0 : Math.sin(t * 1.6) * (reduceMotion ? 0 : 2));
+    const w = b.w, h = b.h;
+    const sq = 1 + (b.bump > 0 ? Math.sin(b.bump * Math.PI) * 0.05 : 0);
+
+    ctx.save();
+    ctx.translate(x, base);
+
+    // 影子
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = '#26421c';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, w * 0.52, h * 0.14, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // 挤压回弹
+    ctx.scale(sq, 2 - sq);
+
+    const topW = w * 0.98, botW = w * 0.72;
+    ctx.beginPath();
+    ctx.moveTo(-topW / 2, -h);
+    ctx.lineTo(topW / 2, -h);
+    ctx.bezierCurveTo(topW * 0.47, -h * 0.5, botW * 0.53, -h * 0.18, botW / 2, 0);
+    ctx.quadraticCurveTo(0, h * 0.1, -botW / 2, 0);
+    ctx.bezierCurveTo(-botW * 0.53, -h * 0.18, -topW * 0.47, -h * 0.5, -topW / 2, -h);
+    ctx.closePath();
+    const bodyG = ctx.createLinearGradient(0, -h, 0, 0);
+    bodyG.addColorStop(0, '#e3a868');
+    bodyG.addColorStop(0.5, '#c9873f');
+    bodyG.addColorStop(1, '#a4622a');
+    ctx.fillStyle = bodyG;
+    ctx.fill();
+
+    // 编织纹路
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(112, 66, 24, .32)';
+    ctx.lineWidth = Math.max(1.2, w * 0.012);
+    for (let i = 1; i <= 4; i++) {
+      const yy = -h + (h * i) / 5;
+      const half = lerp(topW, botW, i / 5) / 2 * 0.98;
+      ctx.beginPath();
+      ctx.moveTo(-half, yy);
+      ctx.quadraticCurveTo(0, yy + 5, half, yy);
+      ctx.stroke();
+    }
+    for (let i = -3; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * w * 0.13, -h);
+      ctx.quadraticCurveTo(i * w * 0.072, -h * 0.45, i * w * 0.11, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 篮口
+    rr(-topW / 2 - 5, -h - 11, topW + 10, 21, 10);
+    ctx.fillStyle = '#8e5628';
+    ctx.fill();
+    rr(-topW / 2 - 5, -h - 11, topW + 10, 8, 8);
+    ctx.fillStyle = 'rgba(255, 223, 180, .45)';
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawFruit(f) {
+    const r = f.r;
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.rotate(f.rot);
+    if (f.dead) ctx.globalAlpha = Math.max(0, 1 - f.deadT / 0.55);
+
+    if (f.kind === 'apple') {
+      const g = ctx.createRadialGradient(-r * 0.4, -r * 0.45, r * 0.1, 0, 0, r * 1.25);
+      g.addColorStop(0, '#ff8f82');
+      g.addColorStop(0.6, '#f0503f');
+      g.addColorStop(1, '#c9322a');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#7a4a22';
+      ctx.lineWidth = Math.max(2, r * 0.13);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.88); ctx.quadraticCurveTo(r * 0.08, -r * 1.22, r * 0.27, -r * 1.28); ctx.stroke();
+      ctx.fillStyle = '#6dbe45';
+      ctx.beginPath(); ctx.ellipse(r * 0.5, -r * 1.2, r * 0.33, r * 0.15, -0.5, 0, TAU); ctx.fill();
+    } else if (f.kind === 'orange') {
+      const g = ctx.createRadialGradient(-r * 0.4, -r * 0.45, r * 0.1, 0, 0, r * 1.25);
+      g.addColorStop(0, '#ffd27e');
+      g.addColorStop(0.55, '#f9a63a');
+      g.addColorStop(1, '#e07c14');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(190, 105, 12, .28)';
+      for (let i = 0; i < 7; i++) {
+        const a = rand(0, TAU), d = rand(r * 0.25, r * 0.75);
+        ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d, r * 0.045, 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = '#6dbe45';
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.95, r * 0.3, r * 0.14, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#5a9e36';
+      ctx.beginPath(); ctx.arc(0, -r * 0.95, r * 0.12, 0, TAU); ctx.fill();
+    } else {
+      const g = ctx.createRadialGradient(-r * 0.4, -r * 0.45, r * 0.1, 0, 0, r * 1.25);
+      g.addColorStop(0, '#ffe0d4');
+      g.addColorStop(0.55, '#ffb09c');
+      g.addColorStop(1, '#ef8272');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(205, 95, 82, .5)';
+      ctx.lineWidth = Math.max(1.5, r * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.75);
+      ctx.quadraticCurveTo(r * 0.18, 0, 0, r * 0.78);
+      ctx.stroke();
+      ctx.fillStyle = '#6dbe45';
+      ctx.beginPath(); ctx.ellipse(r * 0.42, -r * 0.92, r * 0.28, r * 0.13, -0.6, 0, TAU); ctx.fill();
+    }
+
+    // 高光
+    ctx.fillStyle = 'rgba(255, 255, 255, .34)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.34, -r * 0.4, r * 0.21, r * 0.12, -0.6, 0, TAU);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /* ============================================================
+     游戏主体
+     ============================================================ */
+  const Game = {
+    mode: 'demo',
+    playing: false,
+    T: 0,
+    total: 12,
+    spawned: 0,
+    caught: 0,
+    fruits: [],
+    parts: [],
+    pops: [],
+    basket: { x: 0, w: 0, h: 0, bump: 0 },
+    nextSpawnAt: 0,
+    finished: false,
+    endDelay: 0,
+
+    resetBasket() {
+      this.basket.w = clamp(view.w * 0.34, 120, 190);
+      this.basket.h = this.basket.w * 0.58;
+      this.basket.x = view.w / 2;
+      this.basket.bump = 0;
+    },
+
+    start(mode) {
+      this.mode = mode;
+      this.playing = true;
+      this.spawned = 0;
+      this.caught = 0;
+      this.fruits.length = 0;
+      this.parts.length = 0;
+      this.pops.length = 0;
+      this.finished = false;
+      this.endDelay = 0;
+      this.resetBasket();
+      this.nextSpawnAt = this.T + 1.5;
+      app.paused = false;
+      app.hidden = false;
+      app.steer = 0;
+      app.steerTarget = 0;
+      setHud(false);
+    },
+
+    updateIdle() {
+      if (this.fruits.length) this.fruits.length = 0;
+    },
+
+    updatePlay(dt) {
+      if (!this.playing) return;
+      this.T += dt;
+      const paused = app.paused || app.hidden;
+
+      /* --- 头控 / 演示 --- */
+      if (this.mode === 'demo') {
+        app.steerTarget = Math.sin(this.T * 0.75) * 0.85;
+      } else if (this.mode === 'head' && Tracker.calibrated) {
+        const m = Tracker.latest;
+        const fresh = m && (performance.now() - m.at) < 450;
+        if (fresh) {
+          const raw = -(m.cx - Tracker.neutral.cx) - 0.55 * (m.yaw - Tracker.neutral.yaw);
+          Tracker.smoothDx = lerp(Tracker.smoothDx, raw, 1 - Math.exp(-dt / 0.06));
+          Tracker.adaMax = Math.max(0.05, Math.abs(Tracker.smoothDx), Tracker.adaMax * Math.exp(-dt / 6));
+          let s = Tracker.smoothDx / Tracker.adaMax;
+          s = softDead(s, 0.09) * 1.06;
+          app.steerTarget = clamp(s, -1, 1);
+        }
+      }
+
+      /* --- 找不到脸就暂停 --- */
+      if (this.mode === 'head' && Tracker.calibrated) {
+        const seen = Tracker.faceSeen(650);
+        if (!seen && !app.paused) { app.paused = true; showFaceHint(true); }
+        else if (seen && app.paused) { app.paused = false; showFaceHint(false); }
+      } else {
+        showFaceHint(false);
+      }
+
+      /* --- 移动篮子 --- */
+      app.steer = lerp(app.steer, clamp(app.steerTarget, -1, 1), 1 - Math.exp(-dt / 0.13));
+      const margin = this.basket.w / 2 + 10;
+      const targetX = view.w / 2 + app.steer * (view.w / 2 - margin);
+      this.basket.x = lerp(this.basket.x, targetX, 1 - Math.exp(-dt / 0.12));
+      this.basket.bump = Math.max(0, this.basket.bump - dt * 3.5);
+
+      /* --- 生成水果 --- */
+      if (!paused && this.spawned < this.total && this.T >= this.nextSpawnAt) this.spawn();
+
+      /* --- 更新水果 --- */
+      const rimY = view.groundY - this.basket.h;
+      for (let i = this.fruits.length - 1; i >= 0; i--) {
+        const f = this.fruits[i];
+        if (f.dead) {
+          f.deadT += dt;
+          if (f.deadT > 0.55) this.fruits.splice(i, 1);
+          continue;
+        }
+        if (!paused) {
+          f.y += f.vy * dt;
+          f.rot += f.vr * dt;
+          if (f.sway) f.x = f.baseX + Math.sin(this.T * f.swayF + f.phase) * f.swayA;
+        }
+        if (f.y >= rimY - 2 && f.y <= rimY + this.basket.h * 0.55 &&
+            Math.abs(f.x - this.basket.x) < this.basket.w * 0.60) {
+          this.onCatch(i);
+          continue;
+        }
+        if (f.y - f.r * 0.3 >= view.groundY + 2) this.onMiss(i);
+      }
+
+      /* --- 结束判定 --- */
+      if (!this.finished && this.spawned >= this.total && this.fruits.length === 0 && !paused) {
+        this.finished = true;
+        this.endDelay = 0.9;
+      }
+      if (this.finished) {
+        this.endDelay -= dt;
+        if (this.endDelay <= 0) {
+          this.playing = false;
+          finishRound();
+          return;
+        }
+      }
+
+      this.updateEffects(dt);
+    },
+
+    updateEffects(dt) {
+      for (let i = this.parts.length - 1; i >= 0; i--) {
+        const p = this.parts[i];
+        p.life -= dt;
+        if (p.life <= 0) { this.parts.splice(i, 1); continue; }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += p.g * dt;
+      }
+      for (let i = this.pops.length - 1; i >= 0; i--) {
+        const q = this.pops[i];
+        q.life -= dt * 0.9;
+        q.y -= 42 * dt;
+        if (q.life <= 0) this.pops.splice(i, 1);
+      }
+    },
+
+    spawn() {
+      this.spawned++;
+      const w = view.w, h = view.h;
+      const fromLeft = this.basket.x < w / 2;
+      const side = Math.random() < 0.78
+        ? (fromLeft ? 1 : -1)
+        : (fromLeft ? -1 : 1);
+      let nx = this.basket.x / w + side * rand(0.16, 0.30) + rand(-0.04, 0.04);
+      nx = clamp(nx, 0.14, 0.86);
+
+      const r = clamp(Math.min(w, h) * 0.05, 19, 30);
+      const kinds = ['apple', 'orange', 'peach'];
+      const kind = kinds[Math.floor(rand(0, kinds.length))];
+      const dur = lerp(3.6, 2.9, (this.spawned - 1) / Math.max(1, this.total - 1));
+      const vy = (view.groundY + r * 2) / dur;
+      const x = nx * w;
+
+      this.fruits.push({
+        x, baseX: x, y: -r * 1.6, r, kind,
+        vy, rot: rand(-0.2, 0.2), vr: rand(-0.6, 0.6),
+        sway: Math.random() < 0.45, swayA: rand(4, 9), swayF: rand(1.2, 2.0), phase: rand(0, TAU),
+        dead: false, deadT: 0
+      });
+      this.nextSpawnAt = this.T + lerp(2.05, 1.55, this.spawned / this.total) + rand(-0.15, 0.15);
+    },
+
+    onCatch(i) {
+      const f = this.fruits[i];
+      this.fruits.splice(i, 1);
+      this.caught++;
+      this.basket.bump = 1;
+      Sound.catchIt();
+      this.burst(f.x, view.groundY - this.basket.h + 4, f.r, f.kind);
+      this.pops.push({ x: f.x, y: view.groundY - this.basket.h - f.r * 0.6, life: 1, text: '+1' });
+      setHud(true);
+    },
+
+    onMiss(i) {
+      const f = this.fruits[i];
+      f.dead = true;
+      f.deadT = 0;
+      f.y = view.groundY - f.r * 0.45;
+      f.sway = false;
+      f.baseX = f.x;
+      Sound.miss();
+      this.splat(f);
+    },
+
+    burst(x, y, r, kind) {
+      const color = KIND_COLOR[kind] || '#f08a1d';
+      for (let i = 0; i < 12; i++) {
+        const a = rand(0, TAU), sp = rand(70, 230);
+        this.parts.push({
+          x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90,
+          g: 420, life: rand(0.3, 0.65), max: 0.65, size: rand(2, 5), color
+        });
+      }
+      for (let i = 0; i < 4; i++) {
+        this.parts.push({
+          x, y, vx: rand(-60, 60), vy: rand(-180, -60),
+          g: 260, life: rand(0.3, 0.55), max: 0.55, size: rand(3, 6), color: '#fff3c8'
+        });
+      }
+    },
+
+    splat(f) {
+      const color = KIND_COLOR[f.kind] || '#f08a1d';
+      for (let i = 0; i < 5; i++) {
+        const a = rand(0, TAU), sp = rand(20, 80);
+        this.parts.push({
+          x: f.x, y: view.groundY, vx: Math.cos(a) * sp, vy: -Math.abs(Math.sin(a)) * sp,
+          g: 500, life: rand(0.3, 0.5), max: 0.5, size: rand(2, 4), color
+        });
+      }
+    },
+
+    draw() {
+      drawBackground(app.t, app.steer);
+      for (const f of this.fruits) drawFruit(f);
+      drawBasket(this.basket, app.t, this.playing);
+
+      for (const p of this.parts) {
+        ctx.globalAlpha = Math.max(0, p.life / p.max);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.textAlign = 'center';
+      for (const q of this.pops) {
+        ctx.globalAlpha = Math.max(0, q.life);
+        ctx.font = '800 30px ' + FONT;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(255,255,255,.95)';
+        ctx.strokeText(q.text, q.x, q.y);
+        ctx.fillStyle = '#e4680f';
+        ctx.fillText(q.text, q.x, q.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+  };
+
+  /* ============================================================
+     人脸识别（face-api，本地模型，可选 CDN）
+     ============================================================ */
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => (window.faceapi ? resolve(window.faceapi) : reject(makeErr('MODEL_LOAD')));
+      s.onerror = () => reject(makeErr('MODEL_LOAD'));
+      document.head.appendChild(s);
+    });
+  }
+
+  let faceApiPromise = null;
+  function loadFaceApi() {
+    if (window.faceapi) return Promise.resolve(window.faceapi);
+    if (!faceApiPromise) {
+      const local = new URL('vendor/face-api.js', document.baseURI).href;
+      if (USE_CDN) faceApiPromise = loadScript(CDN_BASE + 'dist/face-api.js').catch(() => loadScript(local));
+      else faceApiPromise = loadScript(local);
+    }
+    return faceApiPromise;
+  }
+
+  function makeErr(code) {
+    const e = new Error(code);
+    e.code = code;
+    return e;
+  }
+
+  const Tracker = {
+    video: null,
+    stream: null,
+    ready: false,
+    modelsReady: false,
+    calibrated: false,
+    neutral: { cx: 0.5, yaw: 0 },
+    latest: null,
+    history: [],
+    lastSeen: 0,
+    busy: false,
+    lastRun: 0,
+    adaMax: 0.10,
+    smoothDx: 0,
+    options: null,
+
+    async start() {
+      if (location.protocol === 'file:') throw makeErr('FILE_PROTOCOL');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw makeErr('NO_MEDIA');
+      if (!window.isSecureContext) throw makeErr('NOT_SECURE');
+
+      if (!this.stream) {
+        const base = { audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } };
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia(base);
+        } catch (e) {
+          if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')) throw e;
+          this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+        }
+      }
+      const video = $('#cam');
+      this.video = video;
+      video.srcObject = this.stream;
+      video.muted = true;
+      video.setAttribute('playsinline', '');
+      try { await video.play(); } catch (e) {}
+      this.ready = true;
+      this.calibrated = false;
+      this.history.length = 0;
+      this.latest = null;
+    },
+
+    async loadModels() {
+      if (this.modelsReady) return;
+      let faceapi;
+      try {
+        faceapi = await loadFaceApi();
+        // 先选定后端：优先 WebGL，失败再退回 CPU，避免 wasm 后端未初始化的问题
+        let backendOk = false;
+        try { backendOk = await faceapi.tf.setBackend('webgl'); } catch (e) { backendOk = false; }
+        if (!backendOk) {
+          try { await faceapi.tf.setBackend('cpu'); } catch (e) {}
+        }
+        await faceapi.tf.ready();
+      } catch (e) {
+        throw makeErr('MODEL_LOAD');
+      }
+
+      const localBase = new URL('models/', document.baseURI).href;
+      const bases = USE_CDN ? [CDN_BASE + 'model/', localBase] : [localBase];
+      for (let i = 0; i < bases.length; i++) {
+        try {
+          await faceapi.nets.tinyFaceDetector.loadFromUri(bases[i]);
+          await faceapi.nets.faceLandmark68TinyNet.loadFromUri(bases[i]);
+          this.options = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 });
+          this.modelsReady = true;
+          return;
+        } catch (e) {
+          if (i === bases.length - 1) throw makeErr('MODEL_LOAD');
+        }
+      }
+    },
+
+    stop() {
+      if (this.stream) {
+        this.stream.getTracks().forEach(tr => tr.stop());
+        this.stream = null;
+      }
+      if (this.video) this.video.srcObject = null;
+      this.ready = false;
+      this.calibrated = false;
+      this.latest = null;
+      this.history.length = 0;
+    },
+
+    faceSeen(ms) {
+      return !!this.latest && (performance.now() - this.lastSeen) < ms;
+    },
+
+    tick() {
+      if (!this.modelsReady || !this.ready || this.busy) return;
+      const now = performance.now();
+      if (now - this.lastRun < 60) return;
+      this.lastRun = now;
+      const v = this.video;
+      if (!v || v.readyState < 2 || !v.videoWidth) return;
+      const faceapi = window.faceapi;
+      if (!faceapi) return;
+      this.busy = true;
+      faceapi.detectSingleFace(v, this.options).withFaceLandmarks(true)
+        .then(res => { if (res) this.onDetect(res); })
+        .catch(() => {})
+        .finally(() => { this.busy = false; });
+    },
+
+    onDetect(res) {
+      const vw = this.video.videoWidth || 640;
+      const vh = this.video.videoHeight || 480;
+      const box = res.detection.box;
+      const lm = res.landmarks.positions;
+      const eyeMid = (lm[36].x + lm[45].x) / 2;
+      const eyeDist = Math.abs(lm[45].x - lm[36].x) || 1;
+      const noseX = lm[30].x;
+      const yaw = (noseX - eyeMid) / eyeDist;
+      const cx = (box.x + box.width / 2) / vw;
+      const now = performance.now();
+      this.latest = { cx, yaw, at: now };
+      this.lastSeen = now;
+      this.history.push({ cx, yaw, t: now });
+      if (this.history.length > 150) this.history.shift();
+    },
+
+    calibrate() {
+      const now = performance.now();
+      const recent = this.history.filter(h => now - h.t < 2600);
+      if (recent.length < 6) return false;
+      let cx = 0, yaw = 0;
+      for (const h of recent) { cx += h.cx; yaw += h.yaw; }
+      cx /= recent.length;
+      yaw /= recent.length;
+      this.neutral = { cx, yaw };
+      this.calibrated = true;
+      this.adaMax = 0.10;
+      this.smoothDx = 0;
+      return true;
+    }
+  };
+
+  /* ============================================================
+     UI 流程
+     ============================================================ */
+  const hud = $('#hud');
+  const faceHint = $('#faceHint');
+  const hintBubble = $('#hintBubble');
+  let hintTimer = 0;
+  let calibToken = 0;
+  let cameraBusy = false;
+  let best = store.get('best', 0);
+  let dragging = false;
+
+  function showScreen(name) {
+    ['welcome', 'calibrate', 'result', 'error'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden', id !== name);
+    });
+  }
+
+  function showHud(on) {
+    hud.classList.toggle('hidden', !on);
+  }
+
+  function setHud(pop) {
+    $('#hudCount').textContent = Game.caught;
+    $('#hudTotal').textContent = Game.total;
+    if (pop) {
+      const p = $('#hudPill');
+      p.classList.remove('pop');
+      void p.offsetWidth;
+      p.classList.add('pop');
+    }
+  }
+
+  function showHint(text, ms) {
+    hintBubble.textContent = text;
+    hintBubble.classList.remove('gone');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => hintBubble.classList.add('gone'), ms || 5000);
+  }
+
+  function showFaceHint(on) {
+    faceHint.classList.toggle('hidden', !on);
+  }
+
+  function updateBest() {
+    if (location.protocol === 'file:') {
+      $('#bestLine').textContent = '提示：请双击「启动游戏.bat」再玩（直接打开文件用不了摄像头）';
+      return;
+    }
+    $('#bestLine').textContent = best > 0 ? '最好成绩：接住 ' + best + ' 个' : '第一次玩？跟着提示慢慢来';
+  }
+
+  function setStatus(text) {
+    $('#calibStatus').textContent = text;
+  }
+
+  function cameraFailed(err) {
+    Tracker.stop();
+    const code = err && (err.code || err.name) || '';
+    let title = '摄像头没有打开';
+    let text = '请检查浏览器权限后重试，或者先用手指玩。';
+
+    if (code === 'FILE_PROTOCOL') {
+      title = '请用启动脚本打开';
+      text = '直接双击 index.html 时，浏览器不允许使用摄像头。请回到文件夹双击「启动游戏.bat」（Windows），或运行 python3 -m http.server 后打开 http://localhost:8000。也可以先点「先用手玩」。';
+    } else if (code === 'NOT_SECURE') {
+      title = '手机需要 https 网址';
+      text = '手机浏览器只有在 https 网页里才能打开摄像头。请把游戏放到 https 网站（或先在电脑上本地预览）再来玩。';
+    } else if (code === 'NO_MEDIA') {
+      title = '这个浏览器不支持摄像头';
+      text = '请换用手机自带的浏览器（如 Safari、Chrome）再试一次，或先用手指玩。';
+    } else if (code === 'NotAllowedError' || code === 'PermissionDeniedError') {
+      title = '没有摄像头权限';
+      text = '请在浏览器地址栏或设置里允许使用摄像头，然后点「再试一次」。';
+    } else if (code === 'NotFoundError' || code === 'DevicesNotFoundError') {
+      title = '没有找到摄像头';
+      text = '请确认设备有前置摄像头，或者先用手指玩。';
+    } else if (code === 'NotReadableError' || code === 'TrackStartError') {
+      title = '摄像头被占用';
+      text = '请关掉其他正在使用摄像头的应用，再点「再试一次」。';
+    } else if (code === 'NO_FACE') {
+      title = '没有看到您的脸';
+      text = '请把手机放在正前方，坐好，让整张脸出现在圆圈里，再试一次。';
+    } else if (code === 'MODEL_LOAD') {
+      title = '人脸识别组件加载失败';
+      text = '请确认游戏文件夹里的 vendor、models 两个文件夹都在，然后刷新页面重试。';
+    }
+
+    $('#errTitle').textContent = title;
+    $('#errText').textContent = text;
+    app.state = 'error';
+    showScreen('error');
+    showHud(false);
+  }
+
+  function cancelCalibration() {
+    calibToken++;
+    Tracker.stop();
+    startRound('touch');
+  }
+
+  async function runCalibration(token) {
+    try {
+      setStatus('正在打开摄像头…');
+      await Tracker.start();
+      if (token !== calibToken) return false;
+
+      setStatus('正在准备人脸识别…');
+      await Tracker.loadModels();
+      if (token !== calibToken) return false;
+
+      setStatus('正在寻找您的脸…');
+      let waited = 0;
+      while (waited < 10000) {
+        if (Tracker.faceSeen(250)) break;
+        await sleep(160);
+        waited += 160;
+        if (token !== calibToken) return false;
+      }
+      if (!Tracker.faceSeen(600)) throw makeErr('NO_FACE');
+      setStatus('请保持不动，正在记住位置…');
+
+      for (let i = 3; i >= 1; i--) {
+        if (token !== calibToken) return false;
+        $('#calibCount').textContent = i;
+        Sound.tone(680, 0.08, { vol: 0.05 });
+        await sleep(820);
+      }
+      if (token !== calibToken) return false;
+
+      if (!Tracker.calibrate()) throw makeErr('NO_FACE');
+      $('#calibCount').textContent = '✓';
+      setStatus('记住您正前方的位置了');
+      await sleep(550);
+      return token === calibToken;
+    } catch (err) {
+      if (token !== calibToken) return false;
+      cameraFailed(err);
+      return false;
+    }
+  }
+
+  async function startCameraGame() {
+    if (cameraBusy) return;
+    cameraBusy = true;
+    try {
+      Sound.ensure();
+      Sound.click();
+      app.state = 'calibrate';
+      showScreen('calibrate');
+      showHud(false);
+      $('#calibCount').textContent = '';
+      setStatus('正在打开摄像头…');
+      const token = ++calibToken;
+      const ok = await runCalibration(token);
+      if (!ok || token !== calibToken) return;
+      startRound('head');
+    } finally {
+      cameraBusy = false;
+    }
+  }
+
+  function startRound(mode) {
+    app.state = 'playing';
+    app.mode = mode;
+    app.lastMode = mode;
+    Tracker.adaMax = 0.10;
+    Tracker.smoothDx = 0;
+    showScreen(null);
+    showHud(true);
+    showFaceHint(false);
+    Game.start(mode);
+    setHud(false);
+    showHint(mode === 'touch' ? '按住屏幕，左右拖动篮子' : '慢慢转头，让篮子对准水果', 6000);
+  }
+
+  function renderResult(caught) {
+    $('#resCount').textContent = caught;
+    const stars = caught >= 10 ? 3 : caught >= 6 ? 2 : 1;
+    $('#resStars').innerHTML = [0, 1, 2].map(i => '<span class="' + (i < stars ? '' : 'off') + '">★</span>').join('');
+    if (stars === 3) $('#resTitle').textContent = '太棒了！';
+    else if (stars === 2) $('#resTitle').textContent = '做得很好！';
+    else $('#resTitle').textContent = '慢慢来，不错哦';
+  }
+
+  function finishRound() {
+    app.state = 'result';
+    Game.playing = false;
+    Tracker.stop();
+    showHud(false);
+    Sound.win();
+    const c = Game.caught;
+    if (c > best) {
+      best = c;
+      store.set('best', best);
+    }
+    updateBest();
+    renderResult(c);
+    showScreen('result');
+  }
+
+  function goHome() {
+    calibToken++;
+    Tracker.stop();
+    app.state = 'welcome';
+    app.paused = false;
+    Game.playing = false;
+    Game.fruits.length = 0;
+    showFaceHint(false);
+    showHud(false);
+    showScreen('welcome');
+    updateBest();
+    Game.resetBasket();
+  }
+
+  function startDemo() {
+    app.state = 'playing';
+    app.mode = 'demo';
+    showScreen(null);
+    showHud(true);
+    Game.start('demo');
+    // 仅供预览/截图：?demo=1&ff=3.5 快进若干秒
+    const ff = clamp(parseFloat(params.get('ff') || '0') || 0, 0, 45);
+    for (let i = 0; i < ff * 60; i++) {
+      app.t += 1 / 60;
+      Game.updatePlay(1 / 60);
+    }
+    setHud(false);
+  }
+
+  /* ============================================================
+     摄像头预览
+     ============================================================ */
+  function drawCamPreview() {
+    const cv = $('#camView');
+    const v = $('#cam');
+    if (!cv || !v) return;
+    const cw = cv.clientWidth || 220;
+    const ch = cv.clientHeight || 220;
+    const dpr = view.dpr;
+    if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) {
+      cv.width = Math.round(cw * dpr);
+      cv.height = Math.round(ch * dpr);
+    }
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = '#a9d0b4';
+    c.fillRect(0, 0, cw, ch);
+    if (v.readyState < 2 || !v.videoWidth) return;
+    const vw = v.videoWidth, vh = v.videoHeight;
+    const s = Math.max(cw / vw, ch / vh);
+    const dw = vw * s, dh = vh * s;
+    c.save();
+    c.translate(cw, 0);
+    c.scale(-1, 1);
+    c.drawImage(v, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    c.restore();
+  }
+
+  /* ============================================================
+     主循环
+     ============================================================ */
+  let lastFrame = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+    app.t += dt;
+
+    if (app.state === 'playing') Game.updatePlay(dt);
+    else Game.updateIdle();
+
+    Game.draw();
+
+    if (app.state === 'calibrate') {
+      Tracker.tick();
+      drawCamPreview();
+    } else if (app.state === 'playing' && app.mode === 'head') {
+      Tracker.tick();
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  /* ============================================================
+     事件绑定
+     ============================================================ */
+  function wireEvents() {
+    $('#btnStart').addEventListener('click', startCameraGame);
+    $('#btnTouch').addEventListener('click', () => { Sound.ensure(); Sound.click(); startRound('touch'); });
+    $('#btnCalibTouch').addEventListener('click', () => { Sound.click(); cancelCalibration(); });
+    $('#btnRetry').addEventListener('click', () => { Sound.click(); startCameraGame(); });
+    $('#btnErrTouch').addEventListener('click', () => { Sound.click(); startRound('touch'); });
+    $('#btnAgain').addEventListener('click', () => {
+      Sound.click();
+      if (app.lastMode === 'touch') startRound('touch');
+      else startCameraGame();
+    });
+    $('#btnHome').addEventListener('click', () => { Sound.click(); goHome(); });
+    $('#btnLeave').addEventListener('click', () => {
+      if (app.state !== 'playing') return goHome();
+      const msg = Game.caught > 0 ? '要结束这一局吗？' : '要回到首页吗？';
+      if (window.confirm(msg)) goHome();
+    });
+    $('#btnMute').addEventListener('click', () => Sound.toggle());
+
+    // 手指拖动控制
+    canvas.addEventListener('pointerdown', e => {
+      if (app.state !== 'playing' || app.mode !== 'touch') return;
+      dragging = true;
+      if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
+      setPointerSteer(e.clientX);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!dragging || app.state !== 'playing' || app.mode !== 'touch') return;
+      setPointerSteer(e.clientX);
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointercancel', () => { dragging = false; });
+
+    // 键盘（电脑预览用）
+    window.addEventListener('keydown', e => {
+      if (app.state !== 'playing' || app.mode === 'head') return;
+      if (e.key === 'ArrowLeft') app.steerTarget = -0.95;
+      if (e.key === 'ArrowRight') app.steerTarget = 0.95;
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      app.hidden = document.hidden;
+      if (!document.hidden) Sound.ensure();
+    });
+
+    let rzT = 0;
+    window.addEventListener('resize', () => {
+      clearTimeout(rzT);
+      rzT = setTimeout(resize, 120);
+    });
+    window.addEventListener('orientationchange', () => {
+      setTimeout(resize, 260);
+    });
+
+    document.addEventListener('pointerdown', () => Sound.ensure(), { once: true });
+  }
+
+  function setPointerSteer(clientX) {
+    const margin = Game.basket.w / 2 + 10;
+    const half = view.w / 2 - margin;
+    app.steerTarget = clamp((clientX - view.w / 2) / half, -1, 1);
+  }
+
+  /* ============================================================
+     启动
+     ============================================================ */
+  if (params.has('nofx') || reduceMotion) document.documentElement.classList.add('nofx');
+  if (params.has('debug')) window.__fc = { app: app, Game: Game, Tracker: Tracker };
+  resize();
+  Game.resetBasket();
+  syncMute();
+  updateBest();
+  wireEvents();
+  requestAnimationFrame(loop);
+
+  if (demoMode === 'result') {
+    app.state = 'result';
+    Game.caught = 9;
+    renderResult(9);
+    showScreen('result');
+  } else if (demoMode === 'calib') {
+    app.state = 'calibrate';
+    showScreen('calibrate');
+    setStatus('正在寻找您的脸…');
+  } else if (demoMode === 'error') {
+    cameraFailed(makeErr('NO_FACE'));
+  } else if (demoMode === 'camera') {
+    setTimeout(startCameraGame, 100);
+  } else if (demoMode) {
+    startDemo();
+  }
+})();
+</script>
+</body>
+</html>
